@@ -1,4 +1,4 @@
-# CLAUDE.md
+# AGENTS.md
 
 ## Project Overview
 
@@ -79,12 +79,16 @@ Every change must be tested. During development, run only the tests related to t
 - Focus on the defined scope for each task to ensure clarity and maintainability of the codebase.
 - If you identify a necessary change that is out of scope, create a new issue or task for it instead of including it in the current work.
 
-## Agent Skill Usage
+## Codex Skills and Agents
 
-When working on any task (planning, implementing, debugging, refactoring, 
-reviewing, etc.), decompose the request into its underlying subtasks and 
-concerns, then identify which available skills match any of them and activate 
-those skills.
+Project skills live in `.agents/skills/`. Use the relevant skill for the task at hand; do not load unrelated skills. Invoke a skill by name (for example `$plan-context`) or follow it when its description matches the request. Supporting files are kept beside each skill.
+
+- Backend work in `nestjs-project/`: consult `$project-nestjs-rules` and `$testing-guide-nestjs-project` when relevant.
+- Frontend work in `next-frontend/`: consult `$project-nextjs-rules` and `$testing-guide-next-frontend` when relevant.
+- Planning workflows and specialized readers are available in `.agents/skills/` and `.codex/agents/`.
+- Reusable project subagents are defined as TOML profiles in `.codex/agents/`. Delegate only independent read-heavy planning steps in parallel; keep dependent writes and user decisions in the main agent.
+
+Codex file work uses shell tools such as `rg`, `rg --files`, `sed`, and `cat`. Reader-agent profiles describe a read-only workflow but inherit the parent session permissions. Ask questions directly in the conversation.
 
 ## Library Documentation Lookup
 
