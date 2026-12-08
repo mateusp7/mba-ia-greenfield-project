@@ -10,9 +10,9 @@ More info in the project overview: [docs/project-plan.md](docs/project-plan.md)
 
 This is a monorepo with two main areas:
 
-- `nestjs-project/` — Backend API (NestJS 11, TypeScript, Express). Contains modules for users, channels, videos, comments, etc.
+- `nestjs-project/` — Backend API (NestJS 11, TypeScript, Express). Contains the authentication, users, channels, and videos modules.
 - `docs/` — Project documentation, architecture diagrams, and planning.
-- `next-frontend/` (Next.js) — not yet initialized
+- `next-frontend/` — Next.js frontend for the base and authentication phases
 
 ## Architecture (C4 Container Diagram)
 
@@ -21,10 +21,22 @@ See `docs/diagrams/software-arch.mermaid` for the full diagram. Key containers:
 - **Frontend** (Next.js) → calls API via REST, streams from Object Storage
 - **API** (Nest.js) → business rules, auth, reads/writes DB, uploads to storage, publishes jobs to queue, sends emails
 - **Video Worker** (FFmpeg) → consumes jobs from queue, processes videos, updates DB and storage
-- **Database** (PostgreSQL) → users, channels, videos, comments, likes
+- **Database** (PostgreSQL) → users, channels, videos, and the processing outbox
 - **Object Storage** (S3/MinIO) → video files and thumbnails
-- **Message Queue** (TBD) → video processing job queue
+- **Message Queue** (BullMQ backed by Redis) → video processing jobs published by the API and consumed by the worker
 - **Email Service** (SMTP) → account confirmation and password recovery
+
+## Phase 03 — Video upload and processing
+
+The API creates a draft and signs multipart PUT URLs for direct uploads to
+private MinIO storage. After upload completion, the API records a processing
+event in the PostgreSQL outbox and relays it to BullMQ. The separate
+`video-worker` Compose service uses ffprobe to read metadata and FFmpeg to
+generate a thumbnail. Ready videos support anonymous streaming by byte range
+and download through signed URLs.
+
+See the [backend guide](nestjs-project/CLAUDE.md#video-upload-and-delivery)
+for routes, configuration, and Docker Compose commands.
 
 ## Docker Networking
 

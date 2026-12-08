@@ -1,0 +1,22 @@
+FROM node:25.6.0-slim AS media
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /home/node/app
+COPY package.json package-lock.json ./
+
+FROM media AS build
+RUN npm ci --no-audit --no-fund
+COPY nest-cli.json tsconfig*.json ./
+COPY src ./src
+RUN npm run build
+
+FROM media AS worker
+ENV NODE_ENV=production
+RUN npm ci --omit=dev --no-audit --no-fund \
+    && install -d -o node -g node /var/tmp/streamtube-worker
+ENV TMPDIR=/var/tmp/streamtube-worker
+COPY --from=build /home/node/app/dist ./dist
+USER node
+CMD ["node", "dist/video-worker/main.js"]
