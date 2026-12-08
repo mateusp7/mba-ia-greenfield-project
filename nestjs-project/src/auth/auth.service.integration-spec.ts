@@ -32,10 +32,8 @@ import {
   VerificationTokenType,
 } from './entities/verification-token.entity';
 
-const ALL_ENTITIES = [User, Channel, RefreshToken, VerificationToken];
-
 async function createAuthTestModule(): Promise<TestingModule> {
-  const ds = createTestDataSource(ALL_ENTITIES);
+  const ds = createTestDataSource();
   return Test.createTestingModule({
     imports: [
       ConfigModule.forRoot({
