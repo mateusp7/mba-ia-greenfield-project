@@ -57,6 +57,22 @@ $ npm run test:e2e
 $ npm run test:cov
 ```
 
+## Reprodução e download de vídeos
+
+A API emite URLs GET de uma hora em `/videos/:publicId/playback` e
+`/videos/:publicId/download` para vídeos prontos. O navegador usa a URL
+assinada diretamente no MinIO. Para buscar outro trecho durante a reprodução,
+envia `Range` para a mesma URL enquanto ela estiver válida. A URL de download
+retorna `Content-Disposition: attachment` com o nome sanitizado do arquivo.
+
+No Compose, defina `S3_PUBLIC_ENDPOINT` como o endereço do MinIO alcançável
+pelo navegador e `S3_CORS_ORIGIN` como a origem exata do frontend, incluindo
+esquema e porta. O serviço MinIO aplica a origem via
+`MINIO_API_CORS_ALLOW_ORIGIN`. A política precisa permitir `GET`, `HEAD`
+e `PUT`, aceitar o cabeçalho de requisição `Range` e expor `ETag`,
+`Accept-Ranges`, `Content-Range` e `Content-Length`. Os buckets permanecem
+privados. A assinatura é vinculada ao host presente na URL.
+
 ## Deployment
 
 When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.

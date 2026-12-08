@@ -91,6 +91,32 @@ describe('videos', () => {
     expect(signed.body).toMatchObject({ error: 'VIDEO_UPLOAD_NOT_OPEN' });
   });
 
+  it('returns public delivery envelopes while keeping draft status owner-only', async () => {
+    const { authorization } = await fixture.createOwner();
+    const created = await fixture.http
+      .post('/videos/uploads')
+      .set('Authorization', authorization)
+      .send(validUpload)
+      .expect(201);
+    const { id, publicId } = created.body as VideoUploadResponseDto;
+
+    await fixture.http.get(`/videos/${id}`).expect(401);
+    await fixture.http
+      .get(`/videos/${id}`)
+      .set('Authorization', authorization)
+      .expect(200);
+    await fixture.http.get(`/videos/${publicId}/playback`).expect(409, {
+      statusCode: 409,
+      error: 'VIDEO_NOT_READY',
+      message: 'Video is not ready for delivery',
+    });
+    await fixture.http.get(`/videos/${id}/download`).expect(404, {
+      statusCode: 404,
+      error: 'VIDEO_NOT_FOUND',
+      message: 'Video not found',
+    });
+  });
+
   it('requires the owner and well-formed parts to complete an upload', async () => {
     const { id, parts, authorization } = await prepareVideoCompletion(fixture);
     const other = await fixture.createOwner();

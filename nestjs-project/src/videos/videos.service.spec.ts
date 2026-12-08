@@ -33,15 +33,13 @@ function publicIdCollision() {
 }
 
 describe('VideosService', () => {
-  const videos = { insert: jest.fn(), findOne: jest.fn(), findOneBy: jest.fn() };
+  const videos = { insert: jest.fn(), findOne: jest.fn() };
   const channels = { findByOwnerId: jest.fn() };
   const storage = {
     beginUpload: jest.fn<Promise<string>, [string, string]>(),
     abortUpload: jest.fn(),
     listParts: jest.fn(),
     signPart: jest.fn(),
-    signPlayback: jest.fn(),
-    signDownload: jest.fn(),
   };
   let service: VideosService;
 
@@ -69,22 +67,6 @@ describe('VideosService', () => {
       ],
     }).compile();
     service = module.get(VideosService);
-  });
-
-  it('signs playback and attachment downloads only for ready videos', async () => {
-    const video = { public_id: 'public', status: VideoStatus.READY, source_object_key: 'videos/a/source', content_type: 'video/mp4', original_filename: 'folder\\bad\u0000 name.mp4' };
-    videos.findOneBy.mockResolvedValue(video);
-    storage.signPlayback.mockResolvedValue('play-url');
-    storage.signDownload.mockResolvedValue('download-url');
-    const before = Date.now();
-    await expect(service.getPlayback('public')).resolves.toMatchObject({ url: 'play-url', contentType: 'video/mp4' });
-    const download = await service.getDownload('public');
-    expect(download).toMatchObject({ url: 'download-url', filename: 'folder_bad_ name.mp4' });
-    expect(Date.parse(download.expiresAt)).toBeGreaterThanOrEqual(before + 3600000);
-    expect(storage.signPlayback).toHaveBeenCalledWith(video.source_object_key, 'video/mp4');
-    expect(storage.signDownload).toHaveBeenCalledWith(video.source_object_key, 'folder_bad_ name.mp4');
-    videos.findOneBy.mockResolvedValue({ ...video, status: VideoStatus.DRAFT });
-    await expect(service.getPlayback('public')).rejects.toMatchObject({ errorCode: 'VIDEO_NOT_READY' });
   });
 
   it.each([

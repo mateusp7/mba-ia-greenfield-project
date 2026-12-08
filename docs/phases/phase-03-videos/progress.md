@@ -1,7 +1,7 @@
 # phase-03-videos — Progress
 
-**Status:** in_progress
-**SIs:** 5/7 completed
+**Status:** completed
+**SIs:** 7/7 completed
 
 ### SI-03.1 — Preparar dependências, configuração e serviços locais
 
@@ -49,12 +49,25 @@
 
 ### SI-03.6 — Entregar playback e download por URL assinada
 
-- **Status:** pending
-- **Tests:** pendentes
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 24 testes focados passaram. As suítes completas do backend passaram com 208 testes unitários/de integração e 71 E2E. TypeScript, build e lint dos arquivos alterados passaram. O MinIO confirmou URLs de uma hora, acesso privado, respostas 206, download como anexo e CORS.
+- **Observations:**
+  - A configuração E2E não força execução em série. A execução paralela encontrou conflitos de chave estrangeira no banco compartilhado. A suíte completa passou com `npm run test:e2e -- --runInBand` no banco isolado.
+  - O lint global mantém os 150 erros e 40 avisos já registrados.
 
 ### SI-03.7 — Fechar documentação e Definition of Done
 
-- **Status:** pending
-- **Tests:** pendentes
-- **Observations:** none
+- **Status:** completed
+- **Tests:** 208 testes unitários/de integração e 71 E2E passaram no contêiner com banco isolado. Lint global, TypeScript e build passaram. O Compose validou `.env.example`, PostgreSQL, Redis e MinIO responderam aos probes, e o OpenAPI exportado foi conferido nas sete operações de vídeo.
+- **Observations:**
+  - `npm run test:e2e` agora executa em série para evitar conflitos no banco compartilhado.
+  - A correção de lint incluiu tipagem de mocks e fixtures, remoção de imports não usados e leitura tipada do erro de unicidade do PostgreSQL.
+  - O exemplo de ambiente agora usa aspas válidas para `MAIL_FROM` e os defaults internos de PostgreSQL usam o hostname `db`.
+
+## Verificação final
+
+- Suíte unitária e de integração no Docker com PostgreSQL, Redis e MinIO reais. 208 testes passaram, incluindo aplicação e reversão da migration de vídeo.
+- Suíte E2E no banco isolado em execução serial. 71 testes passaram.
+- TypeScript, lint global, build do backend e build da imagem do worker passaram.
+- O Docker Compose aceitou `.env.example`. PostgreSQL, Redis e MinIO responderam aos probes.
+- A exportação do OpenAPI reproduziu o mesmo arquivo com as sete operações de vídeo já conferidas.

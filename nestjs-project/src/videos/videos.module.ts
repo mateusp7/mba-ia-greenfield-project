@@ -12,6 +12,8 @@ import {
   VIDEO_PROCESSING_QUEUE,
   videoProcessingQueueOptions,
 } from './video-processing.queue';
+import { VideosDeliveryController } from './videos-delivery.controller';
+import { VideosDeliveryService } from './videos-delivery.service';
 import { VideosController } from './videos.controller';
 import { VideosService } from './videos.service';
 
@@ -25,7 +27,12 @@ import { VideosService } from './videos.service';
     }),
     TypeOrmModule.forFeature([Video, VideoProcessingOutbox]),
   ],
-  controllers: [VideosController],
-  providers: [VideosService, S3StorageService, VideoProcessingOutboxRelay],
+  controllers: [VideosController, VideosDeliveryController],
+  providers: [
+    VideosService,
+    VideosDeliveryService,
+    S3StorageService,
+    VideoProcessingOutboxRelay,
+  ],
 })
 export class VideosModule {}

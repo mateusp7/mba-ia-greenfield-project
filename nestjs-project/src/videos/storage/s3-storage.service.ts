@@ -7,6 +7,7 @@ import {
   CompleteMultipartUploadCommand,
   CreateMultipartUploadCommand,
   GetObjectCommand,
+  type GetObjectCommandInput,
   HeadObjectCommand,
   ListPartsCommand,
   PutObjectCommand,
@@ -303,21 +304,16 @@ export class S3StorageService implements OnModuleDestroy {
     );
   }
 
-  signPlayback(key: string, contentType: string): Promise<string> {
-    return this.signGetObject(key, { ResponseContentType: contentType });
-  }
-
-  signDownload(key: string, filename: string): Promise<string> {
-    return this.signGetObject(key, {
-      ResponseContentDisposition: `attachment; filename="${filename.replace(/["\\\\]/g, '_')}"`,
-    });
-  }
-
-  private signGetObject(
+  async signSource(
     key: string,
-    overrides: { ResponseContentType?: string; ResponseContentDisposition?: string },
-  ): Promise<string> {
-    return this.withStorageError(() =>
+    overrides: Pick<
+      GetObjectCommandInput,
+      'ResponseContentType' | 'ResponseContentDisposition'
+    >,
+  ): Promise<{ url: string; expiresAt: string }> {
+    const signingDate = new Date(Math.floor(Date.now() / 1000) * 1000);
+    const expiresIn = this.config.deliveryUrlTtlSeconds;
+    const url = await this.withStorageError(() =>
       getSignedUrl(
         this.signer,
         new GetObjectCommand({
@@ -325,9 +321,16 @@ export class S3StorageService implements OnModuleDestroy {
           Key: key,
           ...overrides,
         }),
-        { expiresIn: this.config.deliveryUrlTtlSeconds },
+        { expiresIn, signingDate },
       ),
     );
+
+    return {
+      url,
+      expiresAt: new Date(
+        signingDate.getTime() + expiresIn * 1000,
+      ).toISOString(),
+    };
   }
 
   private async withStorageError<T>(operation: () => Promise<T>): Promise<T> {

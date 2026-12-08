@@ -142,22 +142,6 @@ export class VideosController {
     return this.videos.getStatus(user.sub, id);
   }
 
-  @Get(':publicId/playback')
-  @ApiBearerAuth()
-  @ApiOperation({ summary: 'Get a signed playback URL for a ready video' })
-  @ApiResponse({ status: 200 })
-  getPlayback(@Param('publicId') publicId: string) {
-    return this.videos.getPlayback(publicId);
-  }
-
-  @Get(':publicId/download')
-  @ApiBearerAuth()
-  @ApiOperation({ summary: 'Get a signed download URL for a ready video' })
-  @ApiResponse({ status: 200 })
-  getDownload(@Param('publicId') publicId: string) {
-    return this.videos.getDownload(publicId);
-  }
-
   @Get(':id/upload-parts')
   @ApiOperation({
     summary: 'List uploaded parts',

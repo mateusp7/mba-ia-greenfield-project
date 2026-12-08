@@ -24,7 +24,6 @@ import {
 import {
   VideoForbiddenException,
   VideoNotFoundException,
-  VideoNotReadyException,
   VideoPublicIdConflictException,
   VideoUploadIncompleteException,
   VideoUploadNotOpenException,
@@ -155,38 +154,6 @@ export class VideosService {
           : null,
       processingErrorCode: video.processing_error_code,
     };
-  }
-
-  async getPlayback(publicId: string) {
-    const video = await this.findByPublicId(publicId);
-    if (video.status !== VideoStatus.READY) throw new VideoNotReadyException();
-    const expiresAt = new Date(Date.now() + this.config.deliveryUrlTtlSeconds * 1000);
-    return {
-      url: await this.storage.signPlayback(video.source_object_key, video.content_type),
-      expiresAt: expiresAt.toISOString(),
-      contentType: video.content_type,
-    };
-  }
-
-  async getDownload(publicId: string) {
-    const video = await this.findByPublicId(publicId);
-    if (video.status !== VideoStatus.READY) throw new VideoNotReadyException();
-    const filename = video.original_filename
-      .replace(/[\\/\p{Cc}\p{Cf}]/gu, '_')
-      .replace(/[";]/g, '_')
-      .trim() || 'video';
-    const expiresAt = new Date(Date.now() + this.config.deliveryUrlTtlSeconds * 1000);
-    return {
-      url: await this.storage.signDownload(video.source_object_key, filename),
-      expiresAt: expiresAt.toISOString(),
-      filename,
-    };
-  }
-
-  private async findByPublicId(publicId: string): Promise<Video> {
-    const video = await this.videos.findOneBy({ public_id: publicId });
-    if (!video) throw new VideoNotFoundException();
-    return video;
   }
 
   async completeUpload(
