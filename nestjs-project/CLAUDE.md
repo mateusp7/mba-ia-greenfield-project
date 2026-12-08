@@ -7,7 +7,7 @@
 After starting infrastructure, always confirm the containers are up before proceeding:
 
 ```bash
-docker compose ps   # all services must show status "running"
+docker compose ps -a   # infrastructure should be healthy and minio-init should exit 0
 ```
 
 Then verify each infrastructure service is actually ready to accept connections — not just running:
@@ -22,20 +22,32 @@ This project runs inside Docker. Always use the container for development:
 
 ```bash
 # Start containers
-docker compose up -d
+docker compose up -d db mailpit redis minio minio-init
 
 # Install dependencies (first time only)
-docker compose exec nestjs-api npm install
+docker compose run --rm --no-deps nestjs-api npm install
 
-# Run the dev server (watch mode)
+# Start the API development container
+docker compose up -d nestjs-api
+
+# Apply migrations, then start the separate worker
+docker compose exec nestjs-api npm run migration:run
+docker compose up -d video-worker
+
+# Serve the API when explicitly requested
 docker compose exec nestjs-api npm run start:dev
 ```
 
 Services:
-- `nestjs-api` — NestJS API, port `3000`
-- `db` — PostgreSQL 17, port `5432`, database `streamtube`, user/password `streamtube`
+- `nestjs-api` — backend development container. The API listens on port `3000` when started with `npm run start:dev`.
+- `db` — PostgreSQL 17, port `5432`, default development database and user `streamtube`
+- `mailpit` — local SMTP on port `1025` and inbox UI on port `8025`
+- `redis` — Redis 7 for the BullMQ processing queue on the Compose network
+- `minio` — S3-compatible object storage, port `9000`
+- `minio-init` — one-shot job that creates the private source and thumbnail buckets
+- `video-worker` — separate BullMQ consumer with FFmpeg and ffprobe
 
-All verification and teardown commands run on the **host machine**:
+Run these operational checks from the host:
 
 ```bash
 # Verify NestJS is running (expect 200 + "Hello World!")
@@ -48,13 +60,13 @@ docker compose exec db pg_isready -U streamtube
 docker compose logs nestjs-api
 docker compose logs db
 
-# Tear down the entire environment
+# Tear down the environment
 docker compose down
 ```
 
 ## Commands
 
-**Strict rule:** every `npm`, `npx`, `node`, `tsc`, and test command runs **inside the container**, never on the host. Running on the host causes env-var divergence (`DB_HOST` resolves to `localhost` instead of the Compose service), uses a different Node version, and produces results that do not reflect what runs in CI/prod.
+**Strict rule:** every `npm`, `npx`, `node`, `tsc`, and test command runs **inside the container**, never on the host. The Compose service hostname `db` resolves on the container network. The container also provides the project's Node version and environment.
 
 ### Container-only commands (always prefix with `docker compose exec nestjs-api`)
 
@@ -88,12 +100,12 @@ Integration and e2e suites share a single test database. They **must** be run wi
 
 ```bash
 docker compose exec nestjs-api npm test -- --runInBand
-docker compose exec nestjs-api npm run test:e2e   # already configured
+docker compose exec nestjs-api npm run test:e2e
 ```
 
 Parallel execution causes FK violations, deadlocks, and cross-suite contamination because suites truncate or seed shared tables concurrently.
 
-During active development, run only the tests related to the file being changed (`npm test -- path/to/file.spec.ts`). Before declaring a task done, run the full suite — see the global `CLAUDE.md` → "Definition of Done (Technical)".
+During active development, run only the tests related to the file being changed (`npm test -- path/to/file.spec.ts`). Before declaring a task done, run the full suite — see the repository `AGENTS.md` → "Definition of Done (Technical)".
 
 ## Long-running Processes
 
@@ -113,13 +125,13 @@ Choose the suffix by what the test really does, not by where the code under test
 
 A test that constructs a `TypeOrmModule.forRoot`, opens a connection, or hits the `db` service **must** be `*.integration-spec.ts`, never `*.spec.ts`. A test that boots the full Nest application and makes HTTP calls **must** be `*.e2e-spec.ts`.
 
-Conventions for **how to write** each kind of test (mocking patterns, AAA structure, override strategies for global guards, etc.) live in `.claude/rules/nestjs-testing.md` and load when you edit a test file.
+Conventions for **how to write** each kind of test (mocking patterns, AAA structure, override strategies for global guards, etc.) live in `.agents/skills/project-nestjs-rules/references/nestjs/nestjs-testing.md` at the repository root.
 
 ## Jest Configuration
 
 These settings are required in `package.json` (jest config) and `test/jest-e2e.json` for the project's tests to work correctly:
 
-- `setupFiles: ["dotenv/config"]` — without this, `.env` is not loaded inside the Jest process. `DB_HOST`, `JWT_SECRET`, etc. fall back to undefined or to the host's `localhost`, breaking container-to-container DNS.
+- `setupFiles: ["dotenv/config"]` — without this, `.env` is not loaded inside the Jest process. Required credentials such as `JWT_SECRET` must be provided through the environment or the local `.env` file.
 - `testRegex: '.*\\.(spec|integration-spec)\\.ts$'` — covers both unit (`*.spec.ts`) and integration (`*.integration-spec.ts`) suffixes.
 
 Do not add new test-file suffixes; if a new test type is needed, update the regex deliberately.
@@ -148,6 +160,49 @@ NestJS with standard module structure. Source lives in `src/`, compiled output i
 
 - Each domain feature gets its own module (e.g., `UsersModule`, `VideosModule`) registered in `AppModule`
 - Controllers handle HTTP routing; Services hold business logic; both are scoped to their module
+
+## Video upload and delivery
+
+`VideosModule` owns uploads, processing status and delivery URLs. Upload
+routes require an access token. The status, part and completion routes
+also require ownership of the video.
+
+| Route | Behavior |
+| --- | --- |
+| `POST /videos/uploads` | Creates a draft and initiates a private multipart upload. |
+| `GET /videos/:id` | Returns the owner's status, with a signed thumbnail URL when available. |
+| `GET /videos/:id/upload-parts` | Lists the uploaded parts of an open draft. |
+| `POST /videos/:id/upload-parts` | Signs PUT URLs for the requested parts. |
+| `POST /videos/:id/complete` | Validates the uploaded object and records a durable processing event. |
+| `GET /videos/:publicId/playback` | Issues a signed GET for direct playback of a ready video. |
+| `GET /videos/:publicId/download` | Issues a signed GET for a ready video as an attachment. |
+
+Videos progress through `draft`, `queued`, `processing` and `ready`, or
+end in `failed` if processing cannot complete. The API relays the database
+outbox to BullMQ. The worker probes the source, generates a JPEG thumbnail,
+updates the stored status and sweeps inactive drafts. Playback and download
+accept anonymous requests for ready videos. The browser sends byte ranges
+directly to storage using the playback URL.
+
+The API and worker connect to PostgreSQL at `db`, Redis at `redis` and
+storage at `S3_INTERNAL_ENDPOINT=http://minio:9000`. Configure
+`S3_PUBLIC_ENDPOINT` on the API with the browser-facing address used in
+the signature. Configure `S3_CORS_ORIGIN` with the browser origin. Set
+`S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_VIDEO_BUCKET`
+and `S3_THUMBNAIL_BUCKET` as shown in `.env.example`. Redis also accepts
+`REDIS_PORT` and an optional `REDIS_PASSWORD`. The default video limit is
+10 GiB. `VIDEO_DRAFT_TTL_SECONDS`, `VIDEO_UPLOAD_URL_TTL_SECONDS` and
+`VIDEO_DELIVERY_URL_TTL_SECONDS` default to seven days, 15 minutes and
+one hour respectively.
+
+Run the migrations before using the video routes. Regenerate the
+checked-in HTTP contract after editing routes or response DTOs.
+
+```bash
+docker compose exec nestjs-api npm run migration:run
+docker compose exec nestjs-api npm run openapi:export
+docker compose logs video-worker
+```
 
 ## Code Conventions
 

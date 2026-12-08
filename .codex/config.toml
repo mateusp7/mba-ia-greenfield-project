@@ -1,0 +1,11 @@
+[agents]
+enabled = true
+
+[mcp_servers.postgres]
+# MCP runs on the host; Compose publishes db:5432 as host port 5432.
+command = "npx"
+args = ["-y", "@modelcontextprotocol/server-postgres", "postgresql://streamtube:streamtube@localhost/streamtube"]
+
+# Optional: uncomment when the local Figma Desktop MCP is running.
+# [mcp_servers.figma]
+# url = "http://127.0.0.1:3845/mcp"

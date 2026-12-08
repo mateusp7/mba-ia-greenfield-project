@@ -4,6 +4,10 @@ Projeto da disciplina **Desenvolvimento de Aplicações de IA** do MBA de Engenh
 
 Este é um projeto greenfield desenvolvido para demonstrar como construir uma aplicação do zero utilizando IA de forma adequada no processo de desenvolvimento.
 
+## Codex
+
+As instruções do repositório ficam em `AGENTS.md` e nos `AGENTS.md` de cada subprojeto. As skills do projeto ficam em `.agents/skills/`; use `$nome-da-skill` para chamar diretamente um fluxo. Os agentes leitores reutilizáveis estão em `.codex/agents/*.toml`, e configurações locais do Codex, incluindo MCP, ficam em `.codex/config.toml`.
+
 ## Professor
 
 <a href="https://github.com/argentinaluiz">
@@ -183,7 +187,7 @@ green-field-ia-project/
 │   ├── tests/                           # E2E (Playwright)
 │   ├── compose.yaml                     # Docker Compose (dev server)
 │   └── Dockerfile.dev
-├── CLAUDE.md                            # Instruções para IA
+├── AGENTS.md                            # Instruções para o Codex
 ├── FC Tube.fig                          # Design system do projeto (Figma)
 ├── whiteboard.png                       # Quadro branco do projeto
 └── README.md
